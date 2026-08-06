@@ -1,0 +1,317 @@
+<title>Model Tier Benchmark Atlas — Sol/Terra/Luna vs Claude vs Gemini</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --page:           #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --context-fill:   #e6e5df;
+    --luna:           #2a78d6;
+    --sonnet:         #eb6834;
+    --vendor-openai:  #2a78d6;
+    --vendor-anthropic: #eb6834;
+    --vendor-google:  #1baf7a;
+    --good:           #006300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --page:           #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --context-fill:   #262624;
+      --luna:           #3987e5;
+      --sonnet:         #d95926;
+      --vendor-openai:  #3987e5;
+      --vendor-anthropic: #d95926;
+      --vendor-google:  #199e70;
+      --good:           #0ca30c;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page:           #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --grid:           #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --context-fill:   #262624;
+    --luna:           #3987e5;
+    --sonnet:         #d95926;
+    --vendor-openai:  #3987e5;
+    --vendor-anthropic: #d95926;
+    --vendor-google:  #199e70;
+    --good:           #0ca30c;
+  }
+
+  .viz-root {
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 24px 16px 64px;
+    max-width: 980px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  .viz-root * { box-sizing: border-box; }
+  .viz-root h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .viz-root .subtitle { color: var(--text-secondary); font-size: 0.92rem; margin: 0 0 28px; line-height: 1.5; }
+  .viz-root .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 20px 8px;
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .viz-root .card h2 { font-size: 1.05rem; margin: 0 0 2px; }
+  .viz-root .card .card-note { color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 18px; line-height: 1.5; }
+
+  /* Bar chart */
+  .bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; min-width: 620px; }
+  .bar-label { width: 190px; flex: none; font-size: 0.84rem; text-align: right; color: var(--text-secondary); }
+  .bar-label.emph { color: var(--text-primary); font-weight: 600; }
+  .bar-track { flex: 1; position: relative; height: 22px; background: none; }
+  .bar-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    border-radius: 0 4px 4px 0;
+    background: var(--context-fill);
+    border: 1px solid var(--baseline);
+    border-left: none;
+  }
+  .bar-fill.luna { background: var(--luna); border-color: var(--luna); }
+  .bar-fill.sonnet { background: var(--sonnet); border-color: var(--sonnet); }
+  .bar-value {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    font-size: 0.8rem; font-variant-numeric: tabular-nums;
+    color: var(--text-primary); font-weight: 600; white-space: nowrap;
+  }
+  .bar-scale { display: flex; margin: 4px 0 16px 202px; min-width: 420px; }
+  .bar-scale span { flex: 1; font-size: 0.72rem; color: var(--text-muted); border-left: 1px solid var(--grid); padding-left: 4px; }
+
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 20px; font-size: 0.82rem; color: var(--text-secondary); }
+  .legend .swatch { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  /* Scatter */
+  .scatter-wrap { min-width: 640px; }
+  svg.scatter { width: 100%; height: 360px; overflow: visible; }
+  .axis-label { fill: var(--text-muted); font-size: 11px; }
+  .grid-line { stroke: var(--grid); stroke-width: 1; }
+  .axis-line { stroke: var(--baseline); stroke-width: 1; }
+  .dot-mark { stroke: var(--surface-1); stroke-width: 2; cursor: pointer; }
+  .dot-label { font-size: 10.5px; fill: var(--text-secondary); pointer-events: none; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 50;
+    background: var(--text-primary); color: var(--surface-1);
+    font-size: 0.78rem; padding: 6px 10px; border-radius: 6px;
+    max-width: 240px; line-height: 1.4; opacity: 0; transition: opacity .08s;
+  }
+  :root[data-theme="dark"] .tooltip { background: #fff; color: #0b0b0b; }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .tooltip { background: #fff; color: #0b0b0b; }
+  }
+
+  table.data-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 4px; }
+  table.data-table th, table.data-table td {
+    text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  table.data-table th { color: var(--text-muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; letter-spacing: .02em; }
+  table.data-table tr.hl-luna td:first-child { color: var(--luna); font-weight: 700; }
+  table.data-table tr.hl-sonnet td:first-child { color: var(--sonnet); font-weight: 700; }
+
+  .foot { color: var(--text-muted); font-size: 0.78rem; margin-top: 8px; line-height: 1.6; }
+  .foot a { color: var(--text-secondary); }
+</style>
+
+<div class="viz-root" data-palette="#2a78d6,#eb6834,#1baf7a">
+  <h1>Sol · Terra · Luna vs Claude vs Gemini — 벤치마크 지도</h1>
+  <p class="subtitle">
+    Artificial Analysis Intelligence Index v4.1 기준, 각 모델의 공개된 최고 추론강도.
+    확인 일자 2026-08-06. 방법론과 전체 출처는
+    <a href="01-model-facts.md" style="color:inherit">docs/01-model-facts.md</a> 참고.
+  </p>
+
+  <div class="card">
+    <h2>지능 지표 — Luna와 Sonnet 5를 직접 대조</h2>
+    <p class="card-note">가로 막대 = AA Intelligence Index v4.1(최고 추론강도). Luna(파랑)와 Sonnet 5(주황)를 강조하고 나머지는 맥락으로 회색 처리했다. 막대에 마우스를 올리면 상세 정보가 뜬다.</p>
+    <div class="legend">
+      <span class="swatch"><span class="dot" style="background:var(--luna)"></span>GPT-5.6 Luna</span>
+      <span class="swatch"><span class="dot" style="background:var(--sonnet)"></span>Claude Sonnet 5</span>
+      <span class="swatch"><span class="dot" style="background:var(--context-fill);border:1px solid var(--baseline)"></span>그 외 8개 모델(맥락)</span>
+    </div>
+    <div id="bar-chart"></div>
+    <div class="bar-scale"><span>0</span><span>15</span><span>30</span><span>45</span><span>65</span></div>
+  </div>
+
+  <div class="card">
+    <h2>가격 대비 지능 — 벤더별 포지셔닝</h2>
+    <p class="card-note">x축 = 출력 토큰 100만 개당 가격(로그 스케일, 낮을수록 저렴). y축 = AA Intelligence Index v4.1. 왼쪽 위로 갈수록 "싸고 똑똑함". 점에 마우스를 올리면 상세 정보가 뜬다.</p>
+    <div class="legend">
+      <span class="swatch"><span class="dot" style="background:var(--vendor-openai)"></span>OpenAI</span>
+      <span class="swatch"><span class="dot" style="background:var(--vendor-anthropic)"></span>Anthropic</span>
+      <span class="swatch"><span class="dot" style="background:var(--vendor-google)"></span>Google</span>
+    </div>
+    <div class="scatter-wrap"><svg class="scatter" id="scatter"></svg></div>
+  </div>
+
+  <div class="card">
+    <h2>전체 데이터 표</h2>
+    <p class="card-note">차트가 렌더링되지 않는 환경을 위한 표 뷰. 전체 출처는 docs/01-model-facts.md.</p>
+    <div id="table-wrap"></div>
+  </div>
+
+  <p class="foot">
+    출처: <a href="https://artificialanalysis.ai" target="_blank" rel="noopener">Artificial Analysis</a> 모델별 페이지(등급 B) ·
+    <a href="https://openai.com/index/gpt-5-6/" target="_blank" rel="noopener">openai.com</a> ·
+    <a href="https://www.anthropic.com/news/claude-opus-5" target="_blank" rel="noopener">anthropic.com</a>(등급 A).
+    전체 근거·등급·한계는 <a href="01-model-facts.md">01-model-facts.md</a>,
+    <a href="02-luna-vs-sonnet-verdict.md">02-luna-vs-sonnet-verdict.md</a>,
+    <a href="03-open-questions.md">03-open-questions.md</a> 참고.
+    · <a href="../README.md">← README로</a>
+  </p>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(function () {
+  var data = [
+    { name: "Claude Opus 5",  vendor: "Anthropic", index: 61, priceOut: 25.0, priceIn: 5.0,  speed: 53.3,  effort: "max",    released: "2026-07-24" },
+    { name: "Claude Fable 5", vendor: "Anthropic", index: 60, priceOut: 50.0, priceIn: 10.0, speed: 71.7,  effort: "max",    released: "2026-06-09" },
+    { name: "GPT-5.6 Sol",    vendor: "OpenAI",    index: 59, priceOut: 30.0, priceIn: 5.0,  speed: 63.7,  effort: "max",    released: "2026-07-09" },
+    { name: "GPT-5.5",        vendor: "OpenAI",    index: 55, priceOut: 30.0, priceIn: 5.0,  speed: 73.8,  effort: "xhigh",  released: "2026-04-23" },
+    { name: "GPT-5.6 Terra",  vendor: "OpenAI",    index: 55, priceOut: 12.0, priceIn: 2.0,  speed: 123.2, effort: "max",    released: "2026-07-09" },
+    { name: "Claude Sonnet 5",vendor: "Anthropic", index: 53, priceOut: 10.0, priceIn: 2.0,  speed: 68.9,  effort: "max",    released: "2026-06-30", highlight: "sonnet" },
+    { name: "GPT-5.4",        vendor: "OpenAI",    index: 51, priceOut: 15.0, priceIn: 2.5,  speed: 124.3, effort: "xhigh",  released: "2026-03-05" },
+    { name: "GPT-5.6 Luna",   vendor: "OpenAI",    index: 51, priceOut: 1.2,  priceIn: 0.2,  speed: 177.9, effort: "max",    released: "2026-07-09", highlight: "luna" },
+    { name: "Gemini 3.1 Pro", vendor: "Google",    index: 46, priceOut: 12.0, priceIn: 2.0,  speed: 126.3, effort: "—",      released: "2026-02" },
+    { name: "Claude Haiku 4.5", vendor: "Anthropic", index: 30, priceOut: 5.0, priceIn: 1.0, speed: 89.9,  effort: "reasoning", released: "2025-10-15" }
+  ];
+
+  var vendorColor = { OpenAI: "var(--vendor-openai)", Anthropic: "var(--vendor-anthropic)", Google: "var(--vendor-google)" };
+
+  var tooltip = document.getElementById("tooltip");
+  function showTip(html, x, y) {
+    tooltip.innerHTML = html;
+    tooltip.style.left = (x + 14) + "px";
+    tooltip.style.top = (y + 14) + "px";
+    tooltip.style.opacity = "1";
+  }
+  function hideTip() { tooltip.style.opacity = "0"; }
+
+  // ---- Bar chart ----
+  var barMax = 65;
+  var barsEl = document.getElementById("bar-chart");
+  data.slice().sort(function (a, b) { return b.index - a.index; }).forEach(function (d) {
+    var row = document.createElement("div");
+    row.className = "bar-row";
+    var pct = (d.index / barMax * 100).toFixed(1);
+    var fillClass = d.highlight === "luna" ? "luna" : d.highlight === "sonnet" ? "sonnet" : "";
+    row.innerHTML =
+      '<div class="bar-label' + (d.highlight ? " emph" : "") + '">' + d.name + '</div>' +
+      '<div class="bar-track">' +
+        '<div class="bar-fill ' + fillClass + '" style="width:' + pct + '%"></div>' +
+        '<div class="bar-value" style="left:calc(' + pct + '% + 8px)">' + d.index + '</div>' +
+      '</div>';
+    var track = row.querySelector(".bar-track");
+    track.addEventListener("mousemove", function (e) {
+      showTip(
+        "<strong>" + d.name + "</strong><br>AA Index v4.1: " + d.index + " (" + d.effort + ")<br>" +
+        "$" + d.priceIn.toFixed(2) + " / $" + d.priceOut.toFixed(2) + " per 1M · " + d.speed + " tok/s",
+        e.clientX, e.clientY
+      );
+    });
+    track.addEventListener("mouseleave", hideTip);
+    barsEl.appendChild(row);
+  });
+
+  // ---- Scatter chart ----
+  var svgNS = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("scatter");
+  var W = 640, H = 360, ML = 46, MR = 20, MT = 16, MB = 40;
+  var plotW = W - ML - MR, plotH = H - MT - MB;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+
+  var priceMin = 1, priceMax = 60; // log scale bounds
+  function xScale(p) {
+    var lp = Math.log10(Math.max(p, priceMin));
+    var lo = Math.log10(priceMin), hi = Math.log10(priceMax);
+    return ML + (lp - lo) / (hi - lo) * plotW;
+  }
+  var yMin = 25, yMax = 65;
+  function yScale(v) { return MT + (1 - (v - yMin) / (yMax - yMin)) * plotH; }
+
+  function addEl(tag, attrs, parent) {
+    var el = document.createElementNS(svgNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    (parent || svg).appendChild(el);
+    return el;
+  }
+
+  // gridlines (y)
+  [30, 40, 50, 60].forEach(function (v) {
+    addEl("line", { x1: ML, x2: W - MR, y1: yScale(v), y2: yScale(v), class: "grid-line" });
+    addEl("text", { x: ML - 8, y: yScale(v) + 4, class: "axis-label", "text-anchor": "end" }).textContent = v;
+  });
+  // x ticks (price, log)
+  [1, 2, 5, 10, 20, 50].forEach(function (p) {
+    var x = xScale(p);
+    addEl("line", { x1: x, x2: x, y1: MT, y2: H - MB, class: "grid-line" });
+    addEl("text", { x: x, y: H - MB + 16, class: "axis-label", "text-anchor": "middle" }).textContent = "$" + p;
+  });
+  addEl("line", { x1: ML, x2: W - MR, y1: H - MB, y2: H - MB, class: "axis-line" });
+  addEl("line", { x1: ML, x2: ML, y1: MT, y2: H - MB, class: "axis-line" });
+  addEl("text", { x: (ML + W - MR) / 2, y: H - 4, class: "axis-label", "text-anchor": "middle" }).textContent = "출력 토큰 100만 개당 가격 (로그 스케일, $)";
+  addEl("text", { x: 14, y: MT + plotH / 2, class: "axis-label", "text-anchor": "middle", transform: "rotate(-90 14 " + (MT + plotH / 2) + ")" }).textContent = "AA Intelligence Index v4.1";
+
+  data.forEach(function (d) {
+    var cx = xScale(d.priceOut), cy = yScale(d.index);
+    var r = d.highlight ? 8 : 6;
+    var color = vendorColor[d.vendor];
+    var circle = addEl("circle", { cx: cx, cy: cy, r: r, fill: color, class: "dot-mark" });
+    if (d.highlight) {
+      addEl("circle", { cx: cx, cy: cy, r: r + 4, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2,2" });
+    }
+    var labelDx = d.name.length > 14 ? 0 : 10;
+    var label = addEl("text", { x: cx + 10, y: cy - 10, class: "dot-label" });
+    label.textContent = d.name.replace("Claude ", "").replace("GPT-5.6 ", "");
+    circle.addEventListener("mousemove", function (e) {
+      showTip(
+        "<strong>" + d.name + "</strong> (" + d.vendor + ")<br>AA Index: " + d.index + " · $" + d.priceIn.toFixed(2) + "/$" + d.priceOut.toFixed(2) + " per 1M<br>" +
+        d.speed + " tok/s · " + d.released,
+        e.clientX, e.clientY
+      );
+    });
+    circle.addEventListener("mouseleave", hideTip);
+  });
+
+  // ---- Table ----
+  var tableWrap = document.getElementById("table-wrap");
+  var rows = data.slice().sort(function (a, b) { return b.index - a.index; }).map(function (d, i) {
+    var cls = d.highlight === "luna" ? "hl-luna" : d.highlight === "sonnet" ? "hl-sonnet" : "";
+    return "<tr class=\"" + cls + "\"><td>" + (i + 1) + ". " + d.name + "</td><td>" + d.vendor + "</td><td>" + d.index +
+      "</td><td>" + d.effort + "</td><td>$" + d.priceIn.toFixed(2) + " / $" + d.priceOut.toFixed(2) + "</td><td>" + d.speed +
+      "</td><td>" + d.released + "</td></tr>";
+  }).join("");
+  tableWrap.innerHTML =
+    '<table class="data-table"><thead><tr><th>모델</th><th>벤더</th><th>AA Index</th><th>추론강도</th><th>가격(입력/출력, $/1M)</th><th>속도(tok/s)</th><th>출시일</th></tr></thead><tbody>' +
+    rows + "</tbody></table>";
+})();
+</script>
